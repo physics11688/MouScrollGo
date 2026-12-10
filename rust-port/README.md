@@ -1,22 +1,48 @@
-# MouScroll Rust — Windows x64 試験版
+# MouScroll Rust 0.2.0（試験版）
 
-Go版と並行して開発する比較用実装です。mainブランチは変更しません。
-既定の高速移動速度9500px/s、距離180px、既存のJSON形式を維持します。
+Go版の操作感とJSON互換性を維持しながら、軽量なWindows x64ネイティブアプリへ移植しています。Go版のmainは変更していません。
 
-## ビルド・試用
-Windows上でRust stable/MSVCをセットアップし、リポジトリのルートから実行:
+## ダウンロードと起動
+[Actions](https://github.com/physics11688/MouScrollGo/actions/workflows/rust-preview.yml) の成功した rust-port ビルドから **MouScrollRust-preview-windows-x64** を取得し、展開します。
+Go版と同時に動かさないでください（共通Mutex）。単発試用はGo版を終了して MouScrollRust.exe を起動します。Python版も停止してください。
+
+## 自動起動インストール
 ```powershell
-cargo test --manifest-path rust-port/Cargo.toml
-cargo build --release --manifest-path rust-port/Cargo.toml
-New-Item -ItemType Directory -Force .\rust-preview | Out-Null
-Copy-Item .\rust-port\target\release\mouscroll-core.exe .\rust-preview\MouScrollRust.exe
-Copy-Item .\config.json,.\MouScroll.ico .\rust-preview
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
-タスクトレイからGo版を終了してからRust版を起動してください。同じMutexを使い同時起動を防ぎます。別フォルダで試すためGo版の設定や登録済みタスクを変更しません。既存タスクが再起動すると競合する場合があるので注意してください。
-Rust版はトレイから終了できます。設定ファイルはexeと同じディレクトリにあり、500ms間隔で再読込します。ログも同じ場所です。
-GitHub ActionsのWindowsビルドが成功すればArtifactsから試験版を取得できます。
+インストール先は `%LOCALAPPDATA%\MouScrollRust`、タスクは `StartMouScrollRust`。Go版の設定があれば初回だけコピーします。既存のGoタスクは削除せず無効化し、Rust版のアンインストール時に以前の状態へ復元します。必要な場合のみUACを表示します。Rust版の更新時は設定を保持します。手動起動のGo版は先に終了してください。
+同じフォルダの uninstall.cmd でアンインストールできます。-Purge で設定とログも削除します。
 
-## 実装範囲と制約
-ホイール・高速移動・検索・デスクトップ表示・タスク切り替え・スクリーンショット・ミュート・VSCode/Terminal起動をWin32 APIにつなぎました。モニター境界、全画面停止、アプリ別操作、除外アプリ、設定の自動読み込み、トレイも試験実装です。
-Go版のネイティブ設定GUI、インストーラー、タスクスケジューラ登録、Explorer COM fallback、VSCodeのレジストリ探索、トレイ再起動、exe埋め込みアイコンは未移植です。アプリ別操作のうち標準動作が未割当の方向は未対応です。既存のMouScroll.icoを読み込んでトレイに使います。
-この試験版はWindowsでのコンパイル・実機の動作確認が必要です。Go版と完全互換ではありません。検索やExplorerアドレス取得でクリップボードを更新します。
+## 操作
+| 左 | 中央 | 右 |
+|---|---|---|
+| タスク切替 | スクリーンショット | 仮想デスクトップ切替 |
+| Alt+Tab | 通常操作 | 上: Terminal / 下: VS Code |
+| 上: 復元 / 下: デスクトップ表示 | 下: ミュート | 上: InPrivate / 下: Google検索 |
+
+![Python版の操作デモ](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/demo.gif)
+
+左右への高速移動で仮想デスクトップを切り替えます。既定の速度は9500px/s、距離180px、左右の範囲5%。速度・距離方式およびPython互換方式を維持しています。
+
+トレイから「設定...」を開くと、基本設定・高速移動の感度・アプリ別操作・詳細の4ページで設定できます。保存後に自動反映されます。トレイから一時停止・内部状態の再初期化・ログ/インストールフォルダ・終了も操作できます。
+
+## ソースからビルド
+```powershell
+git clone -b rust-port https://github.com/physics11688/MouScrollGo.git MouScrollRust
+cd MouScrollRust
+cargo test --manifest-path .\rust-port\Cargo.toml
+cargo build --release --manifest-path .\rust-port\Cargo.toml
+```
+GNU.LLVM版のRust (x86_64-pc-windows-gnullvm) では内蔵rust-lldと自己完結型ランタイムを利用します。
+```powershell
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = "rust-lld"
+Remove-Item Env:CARGO_ENCODED_RUSTFLAGS -ErrorAction SilentlyContinue
+cargo build --release --manifest-path .\rust-port\Cargo.toml
+```
+Windows APIのインポートはraw-dylibに変更しました。WinLibsのライブラリパスの指定を不要にする狙いです。ビルド結果は rust-port/target/release/mouscroll-core.exe。配布はActionsのZIPを利用するか、下記のスクリプトでまとめます。
+```powershell
+.\rust-port\package.ps1
+```
+
+## 制約
+設定GUIはWin32ネイティブ、アイコンとバージョンリソースはビルド時に埋め込みます。ExplorerのCOMフォールバックのみWindows標準PowerShellを使い、通常のマウス処理・GUIには不要です。全画面判定やタブ、UAC・タスク移行、GUI表示はWindows実機で確認してください。未署名の試験版です。

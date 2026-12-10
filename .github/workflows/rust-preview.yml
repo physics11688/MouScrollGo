@@ -17,15 +17,38 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable test --manifest-path rust-port/Cargo.toml
       - run: cargo +stable build --release --manifest-path rust-port/Cargo.toml
-      - run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item rust-port/target/release/mouscroll-core.exe dist/MouScrollRust.exe
-          Copy-Item config.json,MouScroll.ico dist
-          Copy-Item rust-port/README.md dist/README.md
-          Get-Item dist/MouScrollRust.exe | Select-Object Name,Length
-          Get-FileHash dist/MouScrollRust.exe -Algorithm SHA256
+      - run: ./rust-port/package.ps1 -SkipBuild
+      - name: Validate configuration and script syntax
+        run: |
+          $exe = Join-Path $PWD 'rust-port/dist/MouScrollRust.exe'
+          $cfg = Join-Path $PWD 'rust-port/dist/config.json'
+          $p = Start-Process $exe -ArgumentList ('--validate-config "'+$cfg+'"') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Config validation failed' }
+          Get-ChildItem rust-port/dist -Filter *.ps1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) { throw ($errors | Out-String) }
+          }
+          $v=(Get-Item $exe).VersionInfo
+          if($v.ProductName -ne 'MouScroll Rust' -or $v.ProductVersion -ne '0.2.0') { throw "Resource missing: $v" }
       - uses: actions/upload-artifact@v4
         with:
           name: MouScrollRust-preview-windows-x64
-          path: dist/
+          path: rust-port/dist/
           if-no-files-found: error
+  gnullvm:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnullvm --profile minimal
+      - run: rustup component add rust-mingw --toolchain stable-x86_64-pc-windows-gnullvm
+      - name: Test and build with bundled linker only
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER: rust-lld
+        run: |
+          cargo +stable-x86_64-pc-windows-gnullvm test --manifest-path rust-port/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +stable-x86_64-pc-windows-gnullvm build --release --manifest-path rust-port/Cargo.toml
