@@ -22,6 +22,10 @@ Windows API を直接利用しており、実行に Python や Go のインス�
 
 ![マウスの高速移動による仮想デスクトップ切り替えのデモ（Python 版）](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/pic3.gif)
 
+### 設定
+![タスクトレイで右クリック](./pic/task.gif)
+
+
 ## 特徴
 
 - 画面の端でホイールを回すだけで、さまざまな Windows 操作を実行
