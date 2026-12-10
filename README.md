@@ -1,4 +1,4 @@
-# MouScroll (Go)
+# MouScrollGo
 
 **v1.0.0** — 初回公開版
 
@@ -9,6 +9,18 @@ MouScroll は、Windows の操作をマウスだけで手軽に行うための�
 
 [Python 版 MouScroll](https://github.com/physics11688/MouScroll) を Go で実装し直したものです。
 Windows API を直接利用しており、実行に Python や Go のインストールは必要ありません。
+
+## 操作デモ
+
+以下の GIF は [Python 版 MouScroll](https://github.com/physics11688/MouScroll) の操作デモです。Go 版でも基本の操作方法は共通です。設定画面などの追加機能は映っていません。
+
+### 画面の端でホイールを回す
+
+![画面端のホイール操作のデモ（Python 版）](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/demo.gif)
+
+### マウスを左右に勢いよく動かす
+
+![マウスの高速移動による仮想デスクトップ切り替えのデモ（Python 版）](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/pic3.gif)
 
 ## 特徴
 
@@ -30,6 +42,8 @@ Windows API を直接利用しており、実行に Python や Go のインス�
 MouScroll 本体を使用するための外部 Go ライブラリや Python 環境は不要です。
 
 ## インストール
+
+[リリースページ](https://github.com/physics11688/MouScrollGo/releases) から `MouScroll-Go-v1.0.0.zip` をダウンロードしてください。実行ファイルを含む配布 ZIP です。GitHub が自動生成する `Source code (zip)` には実行ファイルは含まれません。
 
 ### 一時的に使う場合
 
