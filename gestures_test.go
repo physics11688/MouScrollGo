@@ -10,7 +10,7 @@ func TestHotspots(t *testing.T) {
 		p        point
 		up, down action
 	}{
-		{point{1, 1}, taskRight, taskLeft}, {point{1919, 1}, desktopRight, desktopLeft}, {point{1, 1079}, restoreDesktop, showDesktop}, {point{1919, 1079}, privateSearch, search}, {point{960, 1}, screenshot, none}, {point{960, 1079}, none, mute}, {point{1, 540}, altTab, altTab}, {point{1919, 540}, openTerminal, openCode}, {point{960, 540}, none, none}, {point{-1, 1}, none, none}, {point{1920, 1}, none, none},
+		{point{1, 1}, taskRight, taskLeft}, {point{1919, 1}, desktopRight, desktopLeft}, {point{1, 1079}, toggleDesktop, toggleDesktop}, {point{1919, 1079}, privateSearch, search}, {point{960, 1}, screenshot, none}, {point{960, 1079}, none, mute}, {point{1, 540}, altTab, altTab}, {point{1919, 540}, openTerminal, openCode}, {point{960, 540}, none, none}, {point{-1, 1}, none, none}, {point{1920, 1}, none, none},
 	}
 	for _, c := range cases {
 		g := gestures{c: testDefaults()}
@@ -92,30 +92,6 @@ func TestFlickDirection(t *testing.T) {
 		}
 	}
 }
-func TestDesktopToggle(t *testing.T) {
-	d := desktopToggle{}
-	now := time.Now()
-	if !d.shouldToggle(viewDesktop, viewApps, now) {
-		t.Fatal("show")
-	}
-	d.record(viewDesktop, now)
-	if d.shouldToggle(viewDesktop, viewApps, now.Add(50*time.Millisecond)) {
-		t.Fatal("double toggle during transition")
-	}
-	if !d.shouldToggle(viewApps, viewApps, now.Add(100*time.Millisecond)) {
-		t.Fatal("immediate reversal")
-	}
-	d.record(viewApps, now.Add(100*time.Millisecond))
-	if d.shouldToggle(viewApps, viewDesktop, now.Add(150*time.Millisecond)) {
-		t.Fatal("double restore")
-	}
-	if !d.shouldToggle(viewApps, viewDesktop, now.Add(time.Second)) {
-		t.Fatal("external desktop toggle not noticed")
-	}
-	if !d.shouldToggle(viewDesktop, viewApps, now.Add(time.Second)) {
-		t.Fatal("retry after external change")
-	}
-}
 func TestFolderBurst(t *testing.T) {
 	g := gestures{c: testDefaults()}
 	now := time.Now()
@@ -154,7 +130,7 @@ func TestSearchBurst(t *testing.T) {
 		}
 	}
 }
-func TestDesktopBurstAndReverse(t *testing.T) {
+func TestDesktopToggleBothDirections(t *testing.T) {
 	g := gestures{c: testDefaults()}
 	now := time.Now()
 	p := point{1, 1079}
@@ -163,7 +139,7 @@ func TestDesktopBurstAndReverse(t *testing.T) {
 		up   bool
 		want action
 	}{
-		{0, false, showDesktop}, {40, false, none}, {300, false, none}, {310, true, restoreDesktop}, {350, true, none}, {360, false, showDesktop}, {710, false, showDesktop},
+		{0, false, toggleDesktop}, {40, false, none}, {300, false, none}, {310, true, none}, {350, true, none}, {360, false, none}, {710, false, toggleDesktop}, {1060, false, toggleDesktop}, {1410, true, toggleDesktop}, {1760, true, toggleDesktop},
 	}
 	for _, c := range cases {
 		if a := g.wheel(p, 1920, 1080, c.up, now.Add(time.Duration(c.ms)*time.Millisecond)); a != c.want {

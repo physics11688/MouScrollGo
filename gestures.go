@@ -32,8 +32,7 @@ const (
 	desktopRight
 	taskLeft
 	taskRight
-	showDesktop
-	restoreDesktop
+	toggleDesktop
 	search
 	privateSearch
 	mute
@@ -49,7 +48,6 @@ type gestures struct {
 	lastWheel         time.Time
 	lastSearchWheel   time.Time
 	lastDesktopWheel  time.Time
-	lastDesktopAction action
 	lastSwitchWheel   time.Time
 	lastSwitchAction  action
 	lastFolderWheel   time.Time
@@ -82,16 +80,13 @@ func (g *gestures) wheel(p point, w, h int32, up bool, now time.Time) action {
 		return search
 	}
 	if l && b {
-		a := showDesktop
-		if up {
-			a = restoreDesktop
-		}
-		last, previous := g.lastDesktopWheel, g.lastDesktopAction
-		g.lastDesktopWheel, g.lastDesktopAction = now, a
-		if previous == a && !last.IsZero() && now.Sub(last) < 350*time.Millisecond {
+		// One Win+D per wheel burst, irrespective of direction.
+		last := g.lastDesktopWheel
+		g.lastDesktopWheel = now
+		if !last.IsZero() && now.Sub(last) < 350*time.Millisecond {
 			return none
 		}
-		return a
+		return toggleDesktop
 	}
 	if r && t {
 		a := desktopLeft
@@ -278,27 +273,3 @@ func folderOnDesktop(foregroundClass string, foregroundIsShell, pointerIsDesktop
 
 // The shell has no documented public query for the Win+D toggle state.
 // Prefer an observed foreground state, with a short transition guard.
-type desktopView uint8
-
-const (
-	viewUnknown desktopView = iota
-	viewApps
-	viewDesktop
-)
-
-type desktopToggle struct {
-	last desktopView
-	at   time.Time
-}
-
-func (d *desktopToggle) shouldToggle(target, observed desktopView, now time.Time) bool {
-	current := observed
-	if d.last != viewUnknown && (observed == viewUnknown || now.Sub(d.at) < 400*time.Millisecond) {
-		current = d.last
-	}
-	if current == viewUnknown {
-		return target == viewDesktop
-	}
-	return current != target
-}
-func (d *desktopToggle) record(target desktopView, now time.Time) { d.last = target; d.at = now }
