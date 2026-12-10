@@ -2,6 +2,24 @@
 
 Go版の操作感とJSON互換性を維持しながら、軽量なWindows x64ネイティブアプリへ移植しています。このブランチはRust専用です。Go版はmainブランチにあります。
 
+## 操作デモ
+
+以下の2つのGIFは [Python版 MouScroll](https://github.com/physics11688/MouScroll) の操作デモです。Rust版でも基本操作は共通です。
+
+### 画面の端でホイールを回す
+
+![画面端のホイール操作のデモ（Python版）](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/demo.gif)
+
+### マウスを左右に勢いよく動かす
+
+![高速移動による仮想デスクトップ切り替え（Python版）](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/pic3.gif)
+
+### タスクトレイから設定を開く
+
+![タスクトレイで右クリック（Go版の参考デモ）](https://raw.githubusercontent.com/physics11688/MouScrollGo/rust-port/pic/task.gif)
+
+※ 設定画面の外観はRust版と異なります。
+
 ## ダウンロードと起動
 [Actions](https://github.com/physics11688/MouScrollGo/actions/workflows/rust-preview.yml) の成功した rust-port ビルドから **MouScrollRust-preview-windows-x64** を取得し、展開します。
 Go版と同時に動かさないでください（共通Mutex）。単発試用はGo版を終了して MouScrollRust.exe を起動します。Python版も停止してください。
@@ -19,8 +37,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 | タスク切替 | スクリーンショット | 仮想デスクトップ切替 |
 | Alt+Tab | 通常操作 | 上: Terminal / 下: VS Code |
 | 上下とも表示・復元切替 (Win+D) | 下: ミュート | 上: InPrivate / 下: Google検索 |
-
-![Python版の操作デモ](https://raw.githubusercontent.com/physics11688/MouScrollGo/rust-port/pic/task.gif)
 
 左右への高速移動で仮想デスクトップを切り替えます。既定の速度は9500px/s、距離180px、左右の範囲5%。速度・距離方式およびPython互換方式を維持しています。
 
