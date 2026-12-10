@@ -1,0 +1,16 @@
+{
+  "time_iv": 0.027,
+  "pointer_speed": 12,
+  "cnt_speed": 8,
+  "flick_enabled": true,
+  "flick_mode": "timed",
+  "edge_path": "",
+  "code_path": "",
+  "flick_min_distance": 180,
+  "flick_min_speed": 9500,
+  "flick_edge_percent": 5,
+  "multi_monitor": true,
+  "pause_fullscreen": true,
+  "app_bindings": {},
+  "excluded_apps": []
+}
