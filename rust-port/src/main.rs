@@ -8,7 +8,7 @@ mod settings { include!("settings.rs"); }
 use mouscroll_core::*;
 use std::os::windows::process::CommandExt;
 use std::os::windows::ffi::OsStrExt;
-use std::{cell::RefCell, ffi::c_void, fs, io::Write, mem::{size_of, zeroed}, path::{Path,PathBuf}, process::Command, ptr::{null,null_mut}, sync::{mpsc::{sync_channel,SyncSender,Receiver},Arc,Mutex}, thread, time::{Duration,Instant}};
+use std::{cell::RefCell, ffi::c_void, fs, io::Write, mem::{size_of, zeroed}, path::{Path,PathBuf}, process::Command, ptr::{null,null_mut}, sync::{mpsc::{sync_channel,SyncSender,Receiver},Arc,Mutex,atomic::{AtomicBool,Ordering}}, thread, time::{Duration,Instant}};
 type H = isize;
 type U = u32;
 type B = i32;
@@ -120,9 +120,11 @@ fn folder(h:H,on_desktop:bool,lock:&Mutex<()>)->Result<PathBuf,String>{
 }
 fn log(path:&Path,msg:&str){if let Ok(mut f)=fs::OpenOptions::new().create(true).append(true).open(path){let _=writeln!(f,"{:?} {msg}",std::time::SystemTime::now());}}
 #[derive(Clone)]enum JobKind{Default(Action),Keys(Vec<u16>)}
-struct Job{kind:JobKind,h:H,on_desktop:bool,at:Instant,c:Arc<Config>}
-fn worker(rx:Receiver<Job>,lock:Arc<Mutex<()>>,logpath:PathBuf,slow:bool){let start=Instant::now();let mut desktop=DesktopToggle::default();while let Ok(job)=rx.recv(){if job.at.elapsed()>Duration::from_millis(if slow{350}else{100}){continue}let result=(||->Result<(),String>{use Action::*;let a=match job.kind{JobKind::Keys(ref k)=>return hotkey(k,&lock),JobKind::Default(a)=>a};match a{
-DesktopLeft|DesktopRight=>{hotkey(&[0x11,0x5b,if a==DesktopLeft{0x25}else{0x27}],&lock)?;desktop=DesktopToggle::default();Ok(())},
+struct Job{kind:JobKind,h:H,on_desktop:bool,at:Instant,c:Arc<Config>,flick:Option<FlickInfo>,pending:Option<Pending>}
+struct Pending(Arc<AtomicBool>);
+impl Drop for Pending{fn drop(&mut self){self.0.store(false,Ordering::Release);}}
+fn worker(rx:Receiver<Job>,lock:Arc<Mutex<()>>,logpath:PathBuf,slow:bool){let start=Instant::now();let mut desktop=DesktopToggle::default();while let Ok(job)=rx.recv(){let _pending=job.pending.as_ref();if job.at.elapsed()>Duration::from_millis(if slow{350}else{100}){continue}let result=(||->Result<(),String>{use Action::*;let a=match job.kind{JobKind::Keys(ref k)=>return hotkey(k,&lock),JobKind::Default(a)=>a};match a{
+DesktopLeft|DesktopRight=>{hotkey(&[0x11,0x5b,if a==DesktopLeft{0x25}else{0x27}],&lock)?;desktop=DesktopToggle::default();if let Some(f)=job.flick{log(&logpath,&format!("flick {} x={} width={} distance={} elapsed_us={} speed={:.0} count={}",f.mode,f.x,f.width,f.distance,f.elapsed_us,f.speed,f.count));}Ok(())},
 TaskLeft|TaskRight=>if task_switcher(){hotkey(&[if a==TaskLeft{0x25}else{0x27}],&lock)}else{hotkey(&[0x11,0x12,9],&lock)},
 SelectTask=>if task_switcher(){hotkey(&[13],&lock)}else{Ok(())},
 ShowDesktop|RestoreDesktop=>{let target=if a==ShowDesktop{DesktopView::Desktop}else{DesktopView::Apps};let now=start.elapsed().as_micros()as u64;if desktop.should_toggle(target,observe(),now){hotkey(&[0x5b,68],&lock)?;desktop.record(target,now)}Ok(())},
@@ -130,14 +132,36 @@ Mute=>hotkey(&[0xad],&lock),AltTab=>hotkey(&[0x12,9],&lock),Screenshot=>hotkey(&
 Search|PrivateSearch=>{let s=copy_selection(job.h,&lock)?;let p=executable(&job.c.edge_path,&[("ProgramFiles(x86)","Microsoft/Edge/Application/msedge.exe"),("ProgramFiles","Microsoft/Edge/Application/msedge.exe"),("LOCALAPPDATA","Microsoft/Edge/Application/msedge.exe")],"msedge.exe")?;let mut cmd=Command::new(p);if a==PrivateSearch{cmd.arg("--inprivate");}cmd.arg(format!("https://www.google.co.jp/search?q={}",encode(&s))).spawn().map_err(|e|e.to_string())?;Ok(())},
 OpenCode|OpenTerminal=>{let p=folder(job.h,job.on_desktop,&lock)?;if a==OpenCode{let exe=executable(&job.c.code_path,&[("LOCALAPPDATA","Programs/Microsoft VS Code/Code.exe"),("ProgramFiles","Microsoft VS Code/Code.exe"),("ProgramFiles(x86)","Microsoft VS Code/Code.exe")],"Code.exe")?;Command::new(exe).arg(p).spawn().map_err(|e|e.to_string())?;}else{let wt=executable("",&[],"wt.exe")?;let pwsh=executable("",&[],"pwsh.exe")?;Command::new(wt).arg("-d").arg(p).arg(pwsh).spawn().map_err(|e|e.to_string())?;}Ok(())}
 }})();if let Err(e)=result{log(&logpath,&e)}}}
-struct State{g:Gestures,c:Arc<Config>,key:SyncSender<Job>,slow:SyncSender<Job>,start:Instant,rs:Vec<Rect>,primary:Rect,last_mon:Option<Rect>,app:String,active:H,full:bool,paused:bool,path:PathBuf,log:PathBuf,raw:Vec<u8>,icon:H,own_icon:bool,ticks:u32,settings:Option<std::process::Child>,override_last:Option<(String,u64)>}
+struct State{g:Gestures,c:Arc<Config>,key:SyncSender<Job>,slow:SyncSender<Job>,start:Instant,rs:Vec<Rect>,primary:Rect,last_mon:Option<Rect>,app:String,active:H,full:bool,paused:bool,path:PathBuf,log:PathBuf,env:Arc<Mutex<Snapshot>>,pending:Arc<AtomicBool>,icon:H,own_icon:bool,settings:Option<std::process::Child>,override_last:Option<(String,u64)>}
 thread_local!{static STATE:RefCell<Option<State>>=const{RefCell::new(None)};}
 fn with_state<R>(f:impl FnOnce(&mut State)->R)->Option<R>{STATE.with(|s|s.try_borrow_mut().ok().and_then(|mut b|b.as_mut().map(f)))}
-fn refresh(s:&mut State){s.ticks=s.ticks.wrapping_add(1);let h=unsafe{GetForegroundWindow()};if h!=s.active{s.active=h;s.app=process(h);}if h!=0{s.full=fullscreen(h);}else{s.full=false;}if s.ticks%10==0{let(rs,p)=monitors();if rs!=s.rs || p!=s.primary{s.rs=rs;s.primary=p;s.g.reset_motion();s.last_mon=None;}}
-if s.ticks%5==0{if let Ok(bytes)=fs::read(&s.path){if bytes!=s.raw{s.raw=bytes;match Config::decode(&s.raw){Ok(c)=>{s.g=Gestures::new(c.clone());s.c=Arc::new(c);s.last_mon=None;log(&s.log,"configuration reloaded")},Err(e)=>log(&s.log,&format!("invalid config retained: {e}"))}}}}}
+struct Snapshot{c:Arc<Config>,rs:Arc<Vec<Rect>>,primary:Rect,active:H,app:Arc<str>,full:bool}
+fn watch(env:Arc<Mutex<Snapshot>>,path:PathBuf,logpath:PathBuf,mut raw:Vec<u8>){
+    // Blocking file access and environment detection never run on the hook thread.
+    unsafe{SetProcessDpiAwarenessContext(-4);}
+    let mut ticks=0u32;let mut active=0;let mut app:Arc<str>=Arc::from("");
+    loop{
+        thread::sleep(Duration::from_millis(100));ticks=ticks.wrapping_add(1);
+        let h=unsafe{GetForegroundWindow()};if h!=active{active=h;app=Arc::from(process(h));}
+        let full=fullscreen(h);
+        let screens=if ticks%10==0{Some(monitors())}else{None};
+        let mut config=None;
+        if ticks%5==0{if let Ok(bytes)=fs::read(&path){if bytes!=raw{raw=bytes;match Config::decode(&raw){Ok(c)=>{log(&logpath,&format!("configuration reloaded: flick distance={} speed={} edge={:.2}%",c.flick_min_distance,c.flick_min_speed,c.flick_edge_percent));config=Some(Arc::new(c));},Err(e)=>log(&logpath,&format!("invalid config retained: {e}"))}}}}
+        if let Ok(mut s)=env.lock(){s.active=h;s.app=Arc::clone(&app);s.full=full;if let Some((rs,p))=screens{if *s.rs!=rs||s.primary!=p{s.rs=Arc::new(rs);s.primary=p;}}if let Some(c)=config{s.c=c;}}
+    }
+}
+fn refresh(s:&mut State){
+    // Nonblocking snapshot: a slow worker cannot delay the low-level hook.
+    if let Ok(e)=s.env.try_lock(){
+        if !Arc::ptr_eq(&s.c,&e.c){s.c=Arc::clone(&e.c);s.g=Gestures::new((*s.c).clone());s.last_mon=None;s.override_last=None;}
+        if *e.rs!=s.rs||e.primary!=s.primary{s.rs=(*e.rs).clone();s.primary=e.primary;s.g.reset_motion();s.last_mon=None;}
+        if e.active!=s.active{s.active=e.active;s.app=e.app.to_string();}
+        s.full=e.full;
+    }
+}
 unsafe extern "system" fn mouse_hook(code:i32,w:W,l:L)->L{if code>=0 && l!=0 && matches!(w,0x200|0x201|0x20a){let m=&*(l as *const Mouse);if m.flags&1==0{with_state(|s|{if s.paused || (s.c.pause_fullscreen&&s.full)||(!s.app.is_empty()&&s.c.excluded_apps.iter().any(|a|a.trim().eq_ignore_ascii_case(&s.app))){s.g.reset_motion();return}let p=Point{x:m.p.x,y:m.p.y};let r=if s.c.multi_monitor{monitor_at(&s.rs,p)}else{s.primary.contains(p).then_some(s.primary)};let Some(r)=r else{s.g.reset_motion();s.last_mon=None;return};if s.last_mon!=Some(r){s.g.reset_motion();s.last_mon=Some(r)}let q=Point{x:p.x-r.left,y:p.y-r.top};let width=r.right-r.left;let height=r.bottom-r.top;let now=s.start.elapsed().as_micros()as u64;
 let kind=if w==0x200{let a=s.g.move_at(q,width,height,u64::from(m.time)*1000);a.filter(|a|external_hotspot(&s.rs,r,p,if *a==Action::DesktopLeft{"left_center"}else{"right_center"})).map(JobKind::Default)}else{let z=hotspot(q,width,height);if z.is_empty()||!external_hotspot(&s.rs,r,p,z){s.g.reset_motion();return}if w==0x201{s.g.click(q,width,height).map(JobKind::Default)}else{let up=(m.data>>16)as i16>0;let a=s.g.wheel(q,width,height,up,now);if let Some(rule)=s.c.app_rule(&s.app,z,up){let id=format!("{z}.{}",if up{"up"}else{"down"});let allowed=s.override_last.as_ref().is_none_or(|(old,t)|old!=&id||now.saturating_sub(*t) as f64>=s.c.time_iv*1_000_000.0);s.override_last=Some((id,now));if allowed{parse_keys(rule).ok().filter(|k|!k.is_empty()).map(JobKind::Keys)}else{None}}else{a.map(JobKind::Default)}}};
-if let Some(kind)=kind{let slow=matches!(&kind,JobKind::Default(Action::Search|Action::PrivateSearch|Action::OpenCode|Action::OpenTerminal));let on_desktop=matches!(&kind,JobKind::Default(Action::OpenCode|Action::OpenTerminal))&&desktop_at(m.p);let job=Job{kind,h:GetForegroundWindow(),on_desktop,at:Instant::now(),c:Arc::clone(&s.c)};let _=if slow{s.slow.try_send(job)}else{s.key.try_send(job)};}});}}CallNextHookEx(0,code,w,l)}
+if let Some(kind)=kind{let slow=matches!(&kind,JobKind::Default(Action::Search|Action::PrivateSearch|Action::OpenCode|Action::OpenTerminal));let on_desktop=matches!(&kind,JobKind::Default(Action::OpenCode|Action::OpenTerminal))&&desktop_at(m.p);let pending=if slow{if s.pending.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).is_err(){return}Some(Pending(Arc::clone(&s.pending)))}else{None};let flick=if w==0x200{s.g.last_flick}else{None};let job=Job{kind,h:GetForegroundWindow(),on_desktop,at:Instant::now(),c:Arc::clone(&s.c),flick,pending};let _=if slow{s.slow.try_send(job)}else{s.key.try_send(job)};}});}}CallNextHookEx(0,code,w,l)}
 const TRAY:U=0x8001;
 fn tray(h:H,icon:H,op:U,paused:bool)->bool{let mut n:Nid=unsafe{zeroed()};n.size=size_of::<Nid>()as U;n.hwnd=h;n.id=1;n.flags=7;n.callback=TRAY;n.icon=icon;let tip=wide(if paused{"MouScroll Rust（停止中）"}else{"MouScroll Rust"});n.tip[..tip.len()].copy_from_slice(&tip);unsafe{Shell_NotifyIconW(op,&mut n)!=0}}
 unsafe extern "system" fn window(h:H,m:U,w:W,l:L)->L{match m{
@@ -150,7 +174,7 @@ let result=run_inner();CloseHandle(mutex);result}}
 unsafe fn run_inner()->Result<(),String>{let dir=std::env::current_exe().map_err(|e|e.to_string())?.parent().ok_or("exe has no directory")?.to_path_buf();let path=dir.join("config.json");let logpath=dir.join("mouscroll.log");if !path.exists(){fs::write(&path,serde_json::to_vec_pretty(&Config::default()).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;}let raw=fs::read(&path).map_err(|e|e.to_string())?;let c=Config::decode(&raw)?;let instance=GetModuleHandleW(null());let name=wide("MouScrollRustPreviewWindow");let icon_path=wide(&dir.join("MouScroll.ico").to_string_lossy());let mut icon=LoadIconW(instance,101usize as *const u16);let mut own_icon=false;if icon==0{icon=LoadImageW(0,icon_path.as_ptr(),1,32,32,0x10);own_icon=icon!=0;}if icon==0{icon=LoadIconW(0,32512usize as *const u16);}
 let wc=WC{style:0,proc:Some(window),cls:0,wnd:0,instance,icon,cursor:0,bg:0,menu:null(),name:name.as_ptr()};if RegisterClassW(&wc)==0{return Err("RegisterClassW failed".into())}
 let h=CreateWindowExW(0,name.as_ptr(),name.as_ptr(),0,0,0,0,0,0,0,instance,null_mut());if h==0{return Err("CreateWindowExW failed".into())}
-let (key,kr)=sync_channel(16);let(slow,sr)=sync_channel(1);let lock=Arc::new(Mutex::new(()));let l=Arc::clone(&lock);let p=logpath.clone();let _=thread::spawn(move||worker(kr,l,p,false));let p=logpath.clone();let _=thread::spawn(move||worker(sr,lock,p,true));let(rs,primary)=monitors();let active=GetForegroundWindow();STATE.with(|s|*s.borrow_mut()=Some(State{g:Gestures::new(c.clone()),c:Arc::new(c),key,slow,start:Instant::now(),rs,primary,last_mon:None,app:process(active),active,full:fullscreen(active),paused:false,path,log:logpath.clone(),raw,icon,own_icon,ticks:0,settings:None,override_last:None}));log(&logpath,"MouScroll Rust 0.2.0 started");
+let (key,kr)=sync_channel(16);let(slow,sr)=sync_channel(1);let lock=Arc::new(Mutex::new(()));let l=Arc::clone(&lock);let p=logpath.clone();let _=thread::spawn(move||worker(kr,l,p,false));let p=logpath.clone();let _=thread::spawn(move||worker(sr,lock,p,true));let(rs,primary)=monitors();let active=GetForegroundWindow();let app=process(active);let full=fullscreen(active);let c=Arc::new(c);let env=Arc::new(Mutex::new(Snapshot{c:Arc::clone(&c),rs:Arc::new(rs.clone()),primary,active,app:Arc::from(app.as_str()),full}));let watcher=Arc::clone(&env);let watchpath=path.clone();let watchlog=logpath.clone();let _=thread::spawn(move||watch(watcher,watchpath,watchlog,raw));STATE.with(|s|*s.borrow_mut()=Some(State{g:Gestures::new((*c).clone()),c,key,slow,start:Instant::now(),rs,primary,last_mon:None,app,active,full,paused:false,path,log:logpath.clone(),env,pending:Arc::new(AtomicBool::new(false)),icon,own_icon,settings:None,override_last:None}));log(&logpath,"MouScroll Rust 0.2.0 started");
 if !tray(h,icon,0,false){DestroyWindow(h);return Err("Shell_NotifyIconW failed".into())}let hook=SetWindowsHookExW(14,Some(mouse_hook),instance,0);if hook==0{DestroyWindow(h);return Err("SetWindowsHookExW failed".into())}if SetTimer(h,1,100,0)==0{UnhookWindowsHookEx(hook);DestroyWindow(h);return Err("SetTimer failed".into())}
 let mut msg:Msg=zeroed();loop{let r=GetMessageW(&mut msg,0,0,0);if r<=0{break}TranslateMessage(&msg);DispatchMessageW(&msg);}UnhookWindowsHookEx(hook);STATE.with(|s|{if let Some(state)=s.borrow_mut().take(){if state.own_icon{DestroyIcon(state.icon);}}});Ok(())}
 pub fn entry(){
