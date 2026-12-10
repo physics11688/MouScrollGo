@@ -70,6 +70,10 @@ impl Config {
             .or_else(|| self.app_bindings.get("*").and_then(|r| r.get(&key))).map(String::as_str)
     }
 }
+/// Number of keys still held after a partial SendInput of down then reverse up.
+pub fn unreleased_keys(n:usize,sent:usize)->usize { if sent<=n {sent} else {n.saturating_sub(sent-n)} }
+/// A queued action is invalid after a pause, resume, or configuration change.
+pub fn current_generation(queued:u64,current:u64,blocked:bool)->bool { !blocked && queued==current }
 pub fn parse_keys(s: &str) -> Result<Vec<u16>, String> {
     if s == "disabled" { return Ok(Vec::new()); }
     let lower = s.to_ascii_lowercase();

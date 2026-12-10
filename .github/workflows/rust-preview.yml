@@ -30,7 +30,7 @@ jobs:
             if ($errors.Count) { throw ($errors | Out-String) }
           }
           $v=(Get-Item $exe).VersionInfo
-          if($v.ProductName -ne 'MouScroll Rust' -or $v.ProductVersion -ne '0.2.0') { throw "Resource missing: $v" }
+          if($v.ProductName -ne 'MouScroll Rust' -or $v.ProductVersion -ne '0.2.1') { throw "Resource missing: $v" }
       - uses: actions/upload-artifact@v4
         with:
           name: MouScrollRust-preview-windows-x64

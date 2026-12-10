@@ -127,3 +127,15 @@ fn desktop_state() {
     assert!(folder_on_desktop("WorkerW",false,false));
     assert!(!folder_on_desktop("CabinetWClass",false,true));
 }
+
+#[test]
+fn partial_keyboard_input_releases_only_held_keys(){
+    assert_eq!((0..=6).map(|n|unreleased_keys(3,n)).collect::<Vec<_>>(),vec![0,1,2,3,2,1,0]);
+    assert_eq!(unreleased_keys(3,99),0);
+}
+#[test]
+fn queued_actions_invalidated_on_pause_or_reload(){
+    assert!(current_generation(4,4,false));
+    assert!(!current_generation(4,4,true));
+    assert!(!current_generation(4,5,false));
+}

@@ -13,7 +13,7 @@ use super::*;
     fn DeleteObject(h:H)->B;
 }
 #[link(name="kernel32",kind="raw-dylib")] extern "system" {fn MoveFileExW(old:*const u16,new:*const u16,flags:U)->B;}
-const SAVE:W=100; const APPLY:W=101; const CANCEL:W=102; const RESET:W=103; const ADD:W=104; const REMOVE:W=105; const OPEN:W=106;
+const SAVE:W=1; const APPLY:W=101; const CANCEL:W=2; const RESET:W=103; const ADD:W=104; const REMOVE:W=105; const OPEN:W=106;
 const FIRST:W=120;
 const WS_CHILD:U=0x40000000; const WS_VISIBLE:U=0x10000000; const TAB:U=0x10000;
 const WS_BORDER:U=0x00800000; const MULTI:U=4|0x40|0x200000|0x1000;
@@ -98,8 +98,11 @@ unsafe extern "system" fn proc(h:H,m:U,w:W,l:L)->L{
     }
 }
 unsafe fn font(dpi:i32,size:i32,weight:i32)->H{CreateFontW(-scale(size,dpi),0,0,0,weight,0,0,0,1,0,0,5,0,wide("Yu Gothic UI").as_ptr())}
+struct SettingsMutex(H);
+impl Drop for SettingsMutex{fn drop(&mut self){unsafe{CloseHandle(self.0);}}}
 pub fn run(path:PathBuf)->Result<(),String>{unsafe{
-    SetProcessDpiAwarenessContext(-4);
+    SetProcessDpiAwarenessContext(-2); // Fixed-layout GUI: Windows scales it when moving across DPI settings.
+    let mutex=CreateMutexW(null(),0,wide("Local\\MouScroll.Rust.Settings").as_ptr());if mutex==0{return Err("設定用Mutexを作成できません。".into())}let existed=GetLastError()==183;let _mutex=SettingsMutex(mutex);if existed{let h=FindWindowW(wide("MouScrollRustSettings").as_ptr(),null());if h!=0{ShowWindow(h,9);SetForegroundWindow(h);}return Ok(())}
     let raw=fs::read(&path).map_err(|e|e.to_string())?;let cfg=Config::decode(&raw)?;
     let inst=GetModuleHandleW(null());let class=wide("MouScrollRustSettings");let dpi=GetDpiForSystem().max(96)as i32;
     let mut wc:WC=zeroed();wc.proc=Some(proc);wc.instance=inst;wc.name=class.as_ptr();wc.bg=GetSysColorBrush(15);wc.cursor=LoadCursorW(0,32512usize as *const u16);wc.icon=LoadIconW(inst,101usize as *const u16);
@@ -108,7 +111,7 @@ pub fn run(path:PathBuf)->Result<(),String>{unsafe{
     let hwnd=CreateWindowExW(0,class.as_ptr(),wide("MouScroll Rust の設定").as_ptr(),style,i32::MIN,i32::MIN,rect.right-rect.left,rect.bottom-rect.top,0,0,inst,null_mut());if hwnd==0{return Err("設定ウィンドウを作成できませんでした。".into())}
     let mut ui=Ui{path,original:raw,cfg,hwnd,font:font(dpi,16,400),heading:font(dpi,22,600),dpi,pages:std::array::from_fn(|_|Vec::new()),current:0,flick:0,multi:0,full:0,mode:0,speed:0,distance:0,edge:0,interval:0,legacy_speed:0,legacy_count:0,excluded:0,app:0,zone:0,direction:0,keys:0,rules:0,edge_path:0,code_path:0,status:0,selected:Vec::new()};
     let heading=control(&ui,"STATIC","MouScroll",18,15,170,38,WS_VISIBLE,0);SendMessageW(heading,0x30,ui.heading as W,1);
-    control(&ui,"STATIC","RUST  /  0.2.0",20,52,160,25,WS_VISIBLE,0);
+    control(&ui,"STATIC","RUST  /  0.2.1",20,52,160,25,WS_VISIBLE,0);
     for(i,title)in ["基本設定","高速移動の感度","アプリ別操作","詳細・ファイル"].iter().enumerate(){control(&ui,"BUTTON",title,15,95+i as i32*46,168,38,WS_VISIBLE|TAB,FIRST+i);}
     label(&mut ui,0,"基本設定",205,20,495,30);
     label(&mut ui,0,"マウス操作・動作環境を調整します。",205,52,495,26);
@@ -124,8 +127,8 @@ pub fn run(path:PathBuf)->Result<(),String>{unsafe{
     ui.distance=field(&mut ui,1,"最低移動距離 (px)","大きくすると長い移動が必要になります。",180);
     ui.edge=field(&mut ui,1,"左右の発動範囲 (%)","小さくすると画面端に近づく必要があります。",246);
     ui.interval=field(&mut ui,1,"ホイール間隔 (秒)","連続入力を間引く時間です。",312);
-    ui.legacy_speed=field(&mut ui,1,"互換方式：移動量 (px)","Python互換方式でのみ使用します。",378);
-    ui.legacy_count=field(&mut ui,1,"互換方式：判定回数","0〜10。Python互換方式の判定に使用します。",444);
+    ui.legacy_speed=field(&mut ui,1,"互換方式：移動量 (px)","速度方式の最低距離にも影響します。",378);
+    ui.legacy_count=field(&mut ui,1,"互換方式：判定回数","0〜10。速度方式の最低距離にも影響します。",444);
     label(&mut ui,2,"アプリ別操作",205,20,495,30);
     label(&mut ui,2,"対象アプリ（例：msedge.exe、全アプリは *）",205,60,495,24);
     ui.app=edit(&mut ui,2,205,86,480,28);
@@ -147,6 +150,6 @@ pub fn run(path:PathBuf)->Result<(),String>{unsafe{
     control(&ui,"BUTTON","保存して閉じる",570,590,135,34,WS_VISIBLE|TAB|1,SAVE);
     if ui.pages.iter().flatten().any(|&h|h==0){DestroyWindow(hwnd);return Err("設定コントロールを作成できませんでした。".into())}
     populate(&mut ui);show_page(&mut ui,0);UI.with(|s|*s.borrow_mut()=Some(ui));ShowWindow(hwnd,5);UpdateWindow(hwnd);
-    let mut m:Msg=zeroed();loop{let r=GetMessageW(&mut m,0,0,0);if r<=0{break}if IsDialogMessageW(hwnd,&mut m)==0{TranslateMessage(&m);DispatchMessageW(&m);}}
-    UI.with(|s|if let Some(ui)=s.borrow_mut().take(){DeleteObject(ui.font);DeleteObject(ui.heading);});Ok(())
+    let mut m:Msg=zeroed();let result=loop{let r=GetMessageW(&mut m,0,0,0);if r<=0{break if r==0{Ok(())}else{Err("設定画面のメッセージ処理に失敗しました。".into())}}if IsDialogMessageW(hwnd,&mut m)==0{TranslateMessage(&m);DispatchMessageW(&m);}};
+    UI.with(|s|if let Some(ui)=s.borrow_mut().take(){DeleteObject(ui.font);DeleteObject(ui.heading);});result
 }}
