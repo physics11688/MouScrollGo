@@ -1,0 +1,31 @@
+name: Build MouScroll Rust preview
+on:
+  push:
+    branches: [rust-port]
+    paths: ['rust-port/**', '.github/workflows/rust-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable test --manifest-path rust-port/Cargo.toml
+      - run: cargo +stable build --release --manifest-path rust-port/Cargo.toml
+      - run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item rust-port/target/release/mouscroll-core.exe dist/MouScrollRust.exe
+          Copy-Item config.json,MouScroll.ico dist
+          Copy-Item rust-port/README.md dist/README.md
+          Get-Item dist/MouScrollRust.exe | Select-Object Name,Length
+          Get-FileHash dist/MouScrollRust.exe -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MouScrollRust-preview-windows-x64
+          path: dist/
+          if-no-files-found: error
