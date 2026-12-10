@@ -1,0 +1,4 @@
+/rust-port/target/
+/rust-port/dist/
+*.log
+*.log.1

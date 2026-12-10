@@ -1,335 +1,60 @@
-# MouScrollGo
+# MouScroll Rust 0.2.1（試験版）
 
-**v1.0.0** — 初回公開版
+Go版の操作感とJSON互換性を維持しながら、軽量なWindows x64ネイティブアプリへ移植しています。このブランチはRust専用です。Go版はmainブランチにあります。
 
-**マウスを画面の端に移動して、ホイールを回すだけ。**
+## ダウンロードと起動
+[Actions](https://github.com/physics11688/MouScrollGo/actions/workflows/rust-preview.yml) の成功した rust-port ビルドから **MouScrollRust-preview-windows-x64** を取得し、展開します。
+Go版と同時に動かさないでください（共通Mutex）。単発試用はGo版を終了して MouScrollRust.exe を起動します。Python版も停止してください。
 
-MouScroll は、Windows の操作をマウスだけで手軽に行うための常駐ユーティリティです。
-仮想デスクトップの切り替え、アプリの切り替え、選択した文字列の検索、VS Code の起動などを、画面の四隅や上下左右の端から行えます。
-
-[Python 版 MouScroll](https://github.com/physics11688/MouScroll) を Go で実装し直したものです。
-Windows API を直接利用しており、実行に Python や Go のインストールは必要ありません。
-
-## 操作デモ
-
-以下の GIF は [Python 版 MouScroll](https://github.com/physics11688/MouScroll) の操作デモです。Go 版でも基本の操作方法は共通です。設定画面などの追加機能は映っていません。
-
-### 画面の端でホイールを回す
-
-![画面端のホイール操作のデモ（Python 版）](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/demo.gif)
-
-### マウスを左右に勢いよく動かす
-
-![マウスの高速移動による仮想デスクトップ切り替えのデモ（Python 版）](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/pic3.gif)
-
-### 設定
-![タスクトレイで右クリック](./pic/task.gif)
-
-
-## 特徴
-
-- 画面の端でホイールを回すだけで、さまざまな Windows 操作を実行
-- マウスを左右の端へ勢いよく動かして仮想デスクトップを切り替え
-- 日本語の設定画面から感度やアプリ別のショートカットを変更
-- マルチモニター対応（モニター間の境界での誤操作を防止）
-- ゲームや全画面表示中の自動停止、特定アプリの除外
-- 設定変更を自動反映（再起動不要）
-- タスクトレイから設定・一時停止・終了を操作
-- ログオン時の自動起動、更新、アンインストールに対応
-
-## 動作環境
-
-- Windows 10 / 11（64 ビット、x64）
-- 機能に応じて Microsoft Edge、Visual Studio Code、Windows Terminal、PowerShell 7 が必要
-
-上記のアプリは、それぞれの関連機能を利用する場合にのみ必要です。
-MouScroll 本体を使用するための外部 Go ライブラリや Python 環境は不要です。
-
-## インストール
-
-[リリースページ](https://github.com/physics11688/MouScrollGo/releases) から `MouScroll-Go-v1.0.0.zip` をダウンロードしてください。実行ファイルを含む配布 ZIP です。GitHub が自動生成する `Source code (zip)` には実行ファイルは含まれません。
-
-### 一時的に使う場合
-
-配布 ZIP をすべて展開し、`MouScroll.exe` をダブルクリックしてください。
-タスクトレイ（通知領域）にアイコンが表示されれば起動しています。
-アイコンが見つからない場合は、タスクバー右側の隠れているアイコン（`^`）を確認してください。
-
-### ログオン時に自動起動する場合
-
-1. 配布 ZIP をすべて展開します。
-2. 展開した `MouScroll-Go` フォルダで PowerShell を開きます。
-3. 次のコマンドを実行します。
-
+## 自動起動インストール
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
+インストール先は `%LOCALAPPDATA%\MouScrollRust`、タスクは `StartMouScrollRust`。Go版の設定があれば初回だけコピーします。既存のGoタスクは削除せず無効化し、Rust版のアンインストール時に以前の状態へ復元します。必要な場合のみUACを表示します。Rust版の更新時は設定を保持します。手動起動のGo版は先に終了してください。
+同じフォルダの uninstall.cmd でアンインストールできます。-Purge で設定とログも削除します。
 
-インストーラーがファイルの配置、タスクスケジューラへの登録、アプリの起動を行います。管理者権限が必要な場合は UAC の確認画面が表示されます。
-
-通常は管理者権限を必要としません。管理者権限で起動したアプリにもショートカットを送信したい場合は、次のコマンドでインストールしてください。
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Elevated
-```
-
-## 使い方
-
-### 1. ホイール操作
-
-マウスポインタを画面の端の所定の位置（ホットスポット）に移動し、ホイールを上下に回します。
-
-次の表は、画面を正面から見たときの操作位置です。
-
+## 操作
 | 左 | 中央 | 右 |
-| :---: | :---: | :---: |
-| タスク切り替え | スクリーンショット | 仮想デスクトップ切り替え |
-| アプリ切り替え | 通常の操作 | VS Code / Terminal |
-| デスクトップ表示・復元 | ミュート | Google 検索 / InPrivate 検索 |
+|---|---|---|
+| タスク切替 | スクリーンショット | 仮想デスクトップ切替 |
+| Alt+Tab | 通常操作 | 上: Terminal / 下: VS Code |
+| 上下とも表示・復元切替 (Win+D) | 下: ミュート | 上: InPrivate / 下: Google検索 |
 
-方向ごとの既定の操作は次のとおりです。
+![Python版の操作デモ](https://raw.githubusercontent.com/physics11688/MouScrollGo/rust-port/pic/task.gif)
 
-| マウスの位置 | ホイール上 ↑ | ホイール下 ↓ |
-| --- | --- | --- |
-| 左上 ↖ | タスク選択を右へ | タスク選択を左へ |
-| 上中央 ↑ | スクリーンショット | — |
-| 右上 ↗ | 次の仮想デスクトップ | 前の仮想デスクトップ |
-| 左中央 ← | アプリ切り替え（Alt+Tab） | アプリ切り替え（Alt+Tab） |
-| 右中央 → | Windows Terminal を開く | VS Code を開く |
-| 左下 ↙ | デスクトップ表示・復元を切り替え（Win+D） | デスクトップ表示・復元を切り替え（Win+D） |
-| 下中央 ↓ | — | ミュートの切り替え |
-| 右下 ↘ | InPrivate で Google 検索 | Google 検索 |
+左右への高速移動で仮想デスクトップを切り替えます。既定の速度は9500px/s、距離180px、左右の範囲5%。速度・距離方式およびPython互換方式を維持しています。
 
-左下は上・下どちらでも Windows 標準の Win+D を送信し、表示・復元を反転します。連続スクロールは方向にかかわらず一度だけ発動し、最後の入力から350msで再発動できます。
+トレイから「設定...」を開くと、基本設定・高速移動の感度・アプリ別操作・詳細の4ページで設定できます。保存後に自動反映されます。トレイから一時停止・マウスフックの再登録・ログ/インストールフォルダ・終了も操作できます。
 
-`—` は MouScroll に操作が割り当てられていないことを表します。
-画面端の領域は通常、上下左右それぞれ 5% です。中央のホットスポットは、画面上の対応する中央付近に限られます。
-
-**操作の補足**
-
-- **左上：** 最初のスクロールでタスク切り替え画面を開き、上下のスクロールで選択を移動します。左上でクリックすると選択を確定します。
-- **右中央：** エクスプローラーで開いているフォルダ、またはデスクトップのフォルダを VS Code / Windows Terminal で開きます。Terminal は `pwsh.exe` を起動します。仮想フォルダなど、実際のファイルシステム上のパスを取得できない場所は対象外です。
-- **右下：** 検索したい文字列をあらかじめ選択しておきます。ホイールを回すと文字列をコピーし、Edge で Google 検索を開きます。連続スクロールでは検索を一度に制限します。
-- **上中央：** Windows の画面切り取り機能（Win+Shift+S）を起動します。
-
-検索やエクスプローラーのパス取得ではクリップボードを使用し、元の内容は復元しません。検索文字列は Google に送信されます。また、通常のマウス入力はアプリ側にも渡されます。
-
-### 2. マウスの高速移動
-
-画面の中央付近の高さで、マウスを左端または右端へ勢いよく動かすと、仮想デスクトップが切り替わります。
-
-- 左端へ高速移動：前の仮想デスクトップ
-- 右端へ高速移動：次の仮想デスクトップ
-
-あらかじめ Windows のタスクビュー（Win+Tab）で複数の仮想デスクトップを作成しておくと利用できます。
-通常のポインタ移動で誤発動しないよう、移動速度・移動距離・画面端の範囲を組み合わせて判定します。高速移動による操作の感度は設定画面から変更できます。
-
-## 設定
-
-タスクトレイの MouScroll アイコンを右クリックし、**「設定...」** を選択してください。アイコンの左クリックからも設定画面を開けます。
-
-| ページ | 内容 |
-| --- | --- |
-| 基本設定 | 高速移動の有効化、マルチモニター、全画面時の自動停止、ホイール入力の間隔 |
-| 高速移動の感度 | 判定方式、最低速度、最低距離、画面端の発動範囲 |
-| アプリ別操作 | アプリごとのショートカット、除外アプリ |
-| 詳細・ファイル | Edge / VS Code のパス指定、設定ファイルの場所 |
-
-「適用」または「保存して閉じる」を押すと設定を保存します。通常 0.5 秒程度で反映されるため、MouScroll の再起動は不要です。
-
-### 高速移動の感度を調整する
-
-まずは既定値で使用し、マウスの DPI や画面解像度、操作の癖に合わせて調整してください。
-
-| 設定項目 | 既定値 | 調整方法 |
-| --- | ---: | --- |
-| 最低移動速度 | 9500 px/s | 誤発動する場合は上げる。反応しにくい場合は下げる |
-| 最低移動距離 | 180 px | 短い移動で発動させたくない場合は上げる |
-| 左右の発動領域 | 5% | 端に近づかないと発動しないようにするには下げる |
-| ホイール入力の間隔 | 0.027 秒 | 値を上げると連続入力をより強く間引く |
-
-一度に複数の項目を変更せず、まず最低移動速度、その後に距離や範囲を調整すると、自分に合った値を見つけやすくなります。
-発動領域の設定は高速移動による切り替え専用です。ホイール操作の位置は変わりません。
-
-判定方式には、速度と距離で判定する `timed`（既定）と、Python 版に近いイベント数で判定する `legacy` があります。`legacy` では最低移動速度・最低移動距離は使用しません。
-
-### アプリごとに操作を変更する
-
-例えば、Edge を使用しているときだけ上中央のホイール操作をタブ切り替えに変更できます。
-
-設定画面の「アプリ別操作」で次の内容を登録します。
-
-| 対象アプリ | 操作 | ショートカット |
-| --- | --- | --- |
-| `msedge.exe` | 上中央・上スクロール | `ctrl+tab` |
-| `msedge.exe` | 上中央・下スクロール | `ctrl+shift+tab` |
-| `*` | 下中央・上スクロール | `win+v` |
-
-`*` は全アプリ共通の割り当てです。アプリ固有の設定が優先され、指定のない操作は既定の動作になります。`disabled` を指定すると、その MouScroll 操作だけを無効にできます。
-
-### ゲーム・マルチモニター
-
-全画面停止とマルチモニター対応は既定で有効です。
-全画面から戻ると操作を自動的に再開します。ゲームなどで意図せず発動する場合は、「アプリ別操作」の除外アプリに対象の実行ファイル名を登録してください。
-
-## タスクトレイ
-
-| メニュー | 操作 |
-| --- | --- |
-| 設定... | 設定画面を開く |
-| ジェスチャーを一時停止 / 再開 | MouScroll を終了せずに操作を停止・再開 |
-| ログを開く | 動作ログを確認 |
-| インストールフォルダを開く | 実行ファイルや設定ファイルの場所を開く |
-| 再起動 | 内部のマウス監視・設定などを再初期化 |
-| 終了 | MouScroll を終了 |
-
-## ファイルと自動起動
-
-インストール先は `%LOCALAPPDATA%\MouScroll` です。すべての関連ファイルを同じフォルダで管理します。
-
-```text
-MouScroll/
-├── MouScroll.exe      # 実行ファイル
-├── config.json        # 設定ファイル
-├── mouscroll.log      # 動作ログ（起動時に作成）
-├── MouScroll.ico      # アイコン
-├── install.ps1        # インストール・更新
-├── uninstall.ps1      # アンインストール
-├── uninstall.cmd      # ダブルクリック用アンインストーラー
-├── task-common.ps1    # スクリプト共通処理
-└── README.md          # 説明書
-```
-
-タスクスケジューラのタスク名は `StartMouScrollGo` です。現在のユーザーがログオンすると起動します。実行時間制限はなく、バッテリー駆動時も動作します。
-
-## 更新・アンインストール
-
-### 更新
-
-新しい配布 ZIP を展開し、インストール時と同じコマンドを実行してください。既存の設定とログは保持されます。更新前に設定画面を閉じ、手動で起動したポータブル版や Python 版がある場合は終了してください。
-
-旧 Python 版などの `StartMouScroll` タスクがある場合は、新タスクへの移行も行います。旧 Python ファイル自体は削除しません。
-
-### アンインストール
-
-タスクトレイからインストールフォルダを開き、`uninstall.cmd` をダブルクリックしてください。
-MouScroll を停止し、自動起動タスクとプログラム関連ファイルを削除します。通常は再インストールに備えて設定とログを残します。
-
-設定とログも削除する場合は、インストールフォルダで次を実行してください。
-
+## ソースからビルド
 ```powershell
-.\uninstall.cmd -Purge
+git clone -b rust-port https://github.com/physics11688/MouScrollGo.git MouScrollRust
+cd MouScrollRust
+cargo test --manifest-path .\rust-port\Cargo.toml
+cargo build --release --manifest-path .\rust-port\Cargo.toml
 ```
-
-## トラブルシューティング
-
-| 症状 | 確認すること |
-| --- | --- |
-| アイコンが見当たらない | 通知領域の隠れたアイコンとタスクスケジューラを確認 |
-| 高速移動で切り替わらない | 仮想デスクトップが複数あるか、速度・距離の設定、全画面停止を確認 |
-| 高速移動で誤発動する | 最低移動速度を上げるか、発動領域を狭める |
-| VS Code / Terminal が開かない | 対象アプリのインストール状況、エクスプローラーで実フォルダを開いているかを確認 |
-| 管理者アプリで操作できない | 必要に応じて `install.ps1 -Elevated` 相当の管理者権限で登録 |
-| 設定が反映されない | 実行中のアプリのインストールフォルダにある `config.json` とログを確認 |
-
-ログでは読み込んだ設定のパス、感度、仮想デスクトップ切り替えの発生源、エラーなどを確認できます。
-
-PowerShell から起動・停止することもできます（登録したタスクの権限に応じて管理者権限が必要です）。
-
+GNU.LLVM版のRust (x86_64-pc-windows-gnullvm) では内蔵rust-lldと自己完結型ランタイムを利用します。
 ```powershell
-schtasks.exe /End /TN StartMouScrollGo
-schtasks.exe /Run /TN StartMouScrollGo
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = "rust-lld"
+Remove-Item Env:CARGO_ENCODED_RUSTFLAGS -ErrorAction SilentlyContinue
+cargo build --release --manifest-path .\rust-port\Cargo.toml
 ```
-
-## 開発者向け
-
-### ビルド
-
-Go 1.23 以上を使用します。Windows の PowerShell でソースディレクトリに移動し、次を実行してください。
-
+Windows APIのインポートはraw-dylibに変更しました。WinLibsのライブラリパスの指定を不要にする狙いです。ビルド結果は rust-port/target/release/mouscroll-core.exe。配布はActionsのZIPを利用するか、下記のスクリプトでまとめます。
 ```powershell
-$env:GOOS = 'windows'
-$env:GOARCH = 'amd64'
-$env:CGO_ENABLED = '0'
-go build -trimpath -ldflags '-s -w -H=windowsgui' -o MouScroll.exe .
+.\rust-port\package.ps1
 ```
 
-Linux / macOS から Windows x64 用の実行ファイルを作成する場合：
+## 制約
+設定GUIはWin32ネイティブ、アイコンとバージョンリソースはビルド時に埋め込みます。ExplorerのCOMフォールバックのみWindows標準PowerShellを使い、通常のマウス処理・GUIには不要です。全画面判定やタブ、UAC・タスク移行、GUI表示はWindows実機で確認してください。未署名の試験版です。
 
-```bash
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w -H=windowsgui' -o MouScroll.exe .
-```
+## 0.2.1 修正
+- Explorer再起動時のトレイアイコン復元、失敗時の再試行。
+- スリープ・セッションロックの解除時にフックを再登録。トレイの再起動も実際に再登録します。
+- アプリ切替直後の誤ったカスタム操作、停止・設定変更後の古いキュー、部分的なSendInputのキー解放を修正。
+- 設定画面の重複起動、Enter/Escと混在DPI表示の扱いを修正。
+- 操作感の設定値・高速移動判定は変更していません。
 
-単体テスト：
+- 配布用スクリプトで既存の dist/config.json を保持し、二重起動はダイアログを出さず終了コード2で終了します。
+- ログは約512KiBで1世代ローテーションします。
 
-```bash
-go test ./...
-go test -race ./...
-```
-
-Race detector の利用には対応プラットフォームと C コンパイラが必要です。Windows 向けビルドでの CGO 無効化とは別の設定で実行してください。
-アイコン、Windows のバージョン情報、マニフェストは `icon_windows_amd64.syso` に含まれます。バージョンを変更する場合は `version.go` と README の表記を更新し、`python tools/make_icon.py` を実行してリソースを再生成してからビルドしてください（リソース再生成時のみ Python、Pillow、clang が必要）。
-
-### JSON による設定
-
-`config.json` は実行ファイルと同じフォルダに配置します。省略された設定には既定値が使用されます。不正な JSON や無効な値を保存した場合は、実行中の正常な設定を維持します。
-
-既定の設定：
-
-```json
-{
-  "time_iv": 0.027,
-  "pointer_speed": 12,
-  "cnt_speed": 8,
-  "flick_enabled": true,
-  "flick_mode": "timed",
-  "edge_path": "",
-  "code_path": "",
-  "flick_min_distance": 180,
-  "flick_min_speed": 9500,
-  "flick_edge_percent": 5,
-  "multi_monitor": true,
-  "pause_fullscreen": true,
-  "app_bindings": {},
-  "excluded_apps": []
-}
-```
-
-`pointer_speed` と `cnt_speed` は主に Python 互換判定用です。`timed` でも実効距離の下限に使われるため、通常は既定値のままにしてください。`edge_path` と `code_path` は空文字列の場合、自動検出します。
-
-アプリ別割り当ての例（既存 JSON の該当項目を置き換えてください）：
-
-```json
-{
-  "app_bindings": {
-    "msedge.exe": {
-      "top_center.up": "ctrl+tab",
-      "top_center.down": "ctrl+shift+tab"
-    },
-    "*": {
-      "bottom_center.up": "win+v"
-    }
-  },
-  "excluded_apps": ["game.exe"]
-}
-```
-
-ホットスポット名は `top_left`, `top_center`, `top_right`, `left_center`, `right_center`, `bottom_left`, `bottom_center`, `bottom_right`。末尾に `.up` または `.down` を付けます。
-
-ショートカットには `ctrl`, `alt`, `shift`, `win`、英数字、F1〜F12、矢印キー（`left`, `right`, `up`, `down`）、`tab`, `enter`, `esc`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`、メディアキー（`volume_up`, `volume_down`, `volume_mute`, `play_pause`, `next_track`, `prev_track`）を使用できます。最大 5 キーを `+` で組み合わせます。
-
-### インストーラーのオプション
-
-| オプション | 内容 |
-| --- | --- |
-| `-Elevated` | 最上位の権限でタスクを登録 |
-| `-Standard` | 通常権限でタスクを登録 |
-| `-NoStart` | タスクの登録のみ行い、直後の起動は省略 |
-
-更新時は、明示的に指定しない限り既存タスクの権限を継承します。失敗時には以前のタスクと実行ファイルの復元を試みます。
-
-## 注意事項
-
-- 管理者権限で起動したアプリには、通常権限の MouScroll からキー操作を送信できない場合があります。
-- 全画面表示は Windows のウィンドウ情報に基づいて判定しているため、一部のアプリでは期待どおりに動かないことがあります。
-- Windows 10 / 11 のすべての環境・モニター構成での動作を保証するものではありません。
+左下は上下どちらのホイール操作でも Win+D を一度送信します。最後の左下スクロールから350ms空くまで方向にかかわらず連続発動を抑えます。

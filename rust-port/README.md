@@ -1,6 +1,6 @@
 # MouScroll Rust 0.2.1（試験版）
 
-Go版の操作感とJSON互換性を維持しながら、軽量なWindows x64ネイティブアプリへ移植しています。Go版のmainは変更していません。
+Go版の操作感とJSON互換性を維持しながら、軽量なWindows x64ネイティブアプリへ移植しています。このブランチはRust専用です。Go版はmainブランチにあります。
 
 ## ダウンロードと起動
 [Actions](https://github.com/physics11688/MouScrollGo/actions/workflows/rust-preview.yml) の成功した rust-port ビルドから **MouScrollRust-preview-windows-x64** を取得し、展開します。
@@ -20,7 +20,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 | Alt+Tab | 通常操作 | 上: Terminal / 下: VS Code |
 | 上下とも表示・復元切替 (Win+D) | 下: ミュート | 上: InPrivate / 下: Google検索 |
 
-![Python版の操作デモ](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/demo.gif)
+![Python版の操作デモ](https://raw.githubusercontent.com/physics11688/MouScrollGo/rust-port/pic/task.gif)
 
 左右への高速移動で仮想デスクトップを切り替えます。既定の速度は9500px/s、距離180px、左右の範囲5%。速度・距離方式およびPython互換方式を維持しています。
 

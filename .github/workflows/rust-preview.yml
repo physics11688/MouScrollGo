@@ -2,7 +2,7 @@ name: Build MouScroll Rust preview
 on:
   push:
     branches: [rust-port]
-    paths: ['rust-port/**', '.github/workflows/rust-preview.yml']
+    paths: ['rust-port/**', 'config.json', 'MouScroll.ico', 'README.md', '.github/workflows/rust-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
