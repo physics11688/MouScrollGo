@@ -1,33 +1,22 @@
-# MouScroll Rust port — 第1段階
+# MouScroll Rust — Windows x64 試験版
 
-Go版を置き換える前に、OS非依存の操作判定をRustへ移植する実験用クレートです。既存のGo版のファイルは変更しません。まだWindows常駐アプリではありません。
+Go版と並行して開発する比較用実装です。mainブランチは変更しません。
+既定の高速移動速度9500px/s、距離180px、既存のJSON形式を維持します。
 
-## 移植対象
-
-- `gestures.go` のホットスポット・検索/フォルダ/デスクトップの連続操作抑制・速度/距離/legacy方式の高速移動判定・表示状態の判定
-- `features.go` の設定検証・アプリ別割り当て・キー解析・モニター境界/全画面の幾何判定
-- 既定値9500px/s、180px、5%、27ms、検索600msを維持
-- 高速移動履歴は固定長256要素のリングバッファ。マウス移動の履歴追加ではヒープ確保を行わない。
-
-現段階ではWindowsフック、SendInput、COM/クリップボード、設定GUI、トレイ、設定監視、インストーラーの接続は未実装です。現在のGo版のexeは引き続き使用してください。
-
-## テスト（Rust stable）
-
+## ビルド・試用
+Windows上でRust stable/MSVCをセットアップし、リポジトリのルートから実行:
 ```powershell
-cargo test --manifest-path .\rust-port\Cargo.toml
+cargo test --manifest-path rust-port/Cargo.toml
+cargo build --release --manifest-path rust-port/Cargo.toml
+New-Item -ItemType Directory -Force .\rust-preview | Out-Null
+Copy-Item .\rust-port\target\release\mouscroll-core.exe .\rust-preview\MouScrollRust.exe
+Copy-Item .\config.json,.\MouScroll.ico .\rust-preview
 ```
+タスクトレイからGo版を終了してからRust版を起動してください。同じMutexを使い同時起動を防ぎます。別フォルダで試すためGo版の設定や登録済みタスクを変更しません。既存タスクが再起動すると競合する場合があるので注意してください。
+Rust版はトレイから終了できます。設定ファイルはexeと同じディレクトリにあり、500ms間隔で再読込します。ログも同じ場所です。
+GitHub ActionsのWindowsビルドが成功すればArtifactsから試験版を取得できます。
 
-この環境にはRust/Cargoがなく、上記テストは未実行です。Rustコンパイラによる型検査・動作確認を済ませるまでは試作扱いです。
-
-## Windowsアダプターとの契約
-
-`Gestures::move_at` の時刻にはマウスイベントの発生時刻をマイクロ秒で渡します（Windowsのミリ秒時刻を1000倍）。時刻の巻き戻りを検知して履歴を破棄します。`wheel` には単調時計のマイクロ秒を渡します。モニター切替・設定変更・一時停止時は `reset_motion()` で履歴を破棄し、設定変更時は `Gestures::new` で構築し直すことを想定します。座標はモニター内のローカル座標を渡します。外周判定、アプリ別ルール、実際のキー入力は将来のWindows側で接続します。
-
-## 検証の順序
-
-1. Rustの単体テストを実行する。
-2. Go版と同じイベント列に対する出力を比較し、微妙な境界条件を確認する。
-3. Windows APIの実装と既存設定の自動再読込・GUIを接続する。
-4. Windows実機で同じマウスと設定を使用し、操作感・CPU使用率・メモリ・exeサイズを測定する。
-
-JSONは従来のフィールド名を採用していますが、Goのデコーダと厳密に同一の挙動（null、重複キー等）までは保証していません。
+## 実装範囲と制約
+ホイール・高速移動・検索・デスクトップ表示・タスク切り替え・スクリーンショット・ミュート・VSCode/Terminal起動をWin32 APIにつなぎました。モニター境界、全画面停止、アプリ別操作、除外アプリ、設定の自動読み込み、トレイも試験実装です。
+Go版のネイティブ設定GUI、インストーラー、タスクスケジューラ登録、Explorer COM fallback、VSCodeのレジストリ探索、トレイ再起動、exe埋め込みアイコンは未移植です。アプリ別操作のうち標準動作が未割当の方向は未対応です。既存のMouScroll.icoを読み込んでトレイに使います。
+この試験版はWindowsでのコンパイル・実機の動作確認が必要です。Go版と完全互換ではありません。検索やExplorerアドレス取得でクリップボードを更新します。
