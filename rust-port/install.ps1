@@ -36,7 +36,7 @@ try{
     Stop-MouTask $task;Stop-InstalledMouProcess $exe
     if($go){
         if(-not $markerExisted){$prior|ConvertTo-Json|Set-Content -LiteralPath $marker -Encoding UTF8;$markerCreated=$true}
-        $goChanged=$true;Disable-ScheduledTask -TaskName 'StartMouScrollGo' -TaskPath '\'|Out-Null;Stop-MouTask 'StartMouScrollGo'
+        $goChanged=$true;Stop-MouTask 'StartMouScrollGo';Disable-ScheduledTask -TaskName 'StartMouScrollGo' -TaskPath '\'|Out-Null
     }
     foreach($f in $files){
         $from=Join-Path $PSScriptRoot $f;$to=Join-Path $dir $f

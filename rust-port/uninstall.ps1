@@ -15,7 +15,7 @@ Stop-MouTask $task;Stop-InstalledMouProcess $exe
 if($current){Unregister-ScheduledTask -TaskName $task -TaskPath '\' -Confirm:$false}
 Restore-GoTask $record $sid
 $files=@('MouScrollRust.exe','MouScroll.ico','README.md','install.ps1','uninstall.ps1','uninstall.cmd','task-common.ps1','previous-go-task.json')
-if($Purge){$files+=@('config.json','mouscroll.log')}
+if($Purge){$files+=@('config.json','mouscroll.log','mouscroll.log.1')}
 foreach($f in $files){$p=Join-Path $dir $f;if(Test-Path -LiteralPath $p -PathType Leaf){Remove-Item -LiteralPath $p -Force}}
 if((Test-Path -LiteralPath $dir) -and @(Get-ChildItem -LiteralPath $dir -Force).Count -eq 0){try{Remove-Item -LiteralPath $dir}catch{Write-Warning "空のフォルダを削除できません: $dir"}}
 Write-Host 'Rust版をアンインストールしました。以前のGo版タスク設定を復元しました。'
