@@ -22,7 +22,7 @@ fn invalid_config() {
 #[test]
 fn default_hotspots() {
     use Action::*;
-    for (point,up,expected) in [(p(1,1),true,Some(TaskRight)),(p(1,1),false,Some(TaskLeft)),(p(1919,1),true,Some(DesktopRight)),(p(1919,1),false,Some(DesktopLeft)),(p(1,1079),true,Some(RestoreDesktop)),(p(1,1079),false,Some(ShowDesktop)),(p(1919,1079),true,Some(PrivateSearch)),(p(1919,1079),false,Some(Search)),(p(1,540),true,Some(AltTab)),(p(1,540),false,Some(AltTab)),(p(1919,540),true,Some(OpenTerminal)),(p(1919,540),false,Some(OpenCode)),(p(960,1),true,Some(Screenshot)),(p(960,1),false,None),(p(960,1079),false,Some(Mute)),(p(960,1079),true,None),(p(960,540),true,None)] {
+    for (point,up,expected) in [(p(1,1),true,Some(TaskRight)),(p(1,1),false,Some(TaskLeft)),(p(1919,1),true,Some(DesktopRight)),(p(1919,1),false,Some(DesktopLeft)),(p(1,1079),true,Some(ToggleDesktop)),(p(1,1079),false,Some(ToggleDesktop)),(p(1919,1079),true,Some(PrivateSearch)),(p(1919,1079),false,Some(Search)),(p(1,540),true,Some(AltTab)),(p(1,540),false,Some(AltTab)),(p(1919,540),true,Some(OpenTerminal)),(p(1919,540),false,Some(OpenCode)),(p(960,1),true,Some(Screenshot)),(p(960,1),false,None),(p(960,1079),false,Some(Mute)),(p(960,1079),true,None),(p(960,540),true,None)] {
         let mut g=Gestures::new(Config::default());
         assert_eq!(g.wheel(point,W,H,up,at(1)),expected,"{point:?}, up={up}");
     }
@@ -37,9 +37,9 @@ fn search_burst() {
 #[test]
 fn reverse_and_independent_bursts() {
     let mut g=Gestures::new(Config::default()); let q=p(1,1079);
-    assert_eq!(g.wheel(q,W,H,false,at(0)),Some(Action::ShowDesktop));
+    assert_eq!(g.wheel(q,W,H,false,at(0)),Some(Action::ToggleDesktop));
     assert_eq!(g.wheel(q,W,H,false,at(10)),None);
-    assert_eq!(g.wheel(q,W,H,true,at(11)),Some(Action::RestoreDesktop));
+    assert_eq!(g.wheel(q,W,H,true,at(11)),None);
     assert_eq!(g.wheel(p(1919,1),W,H,true,at(12)),Some(Action::DesktopRight));
     assert_eq!(g.wheel(p(1919,1),W,H,true,at(13)),None);
     assert_eq!(g.wheel(p(1919,1),W,H,false,at(14)),Some(Action::DesktopLeft));
@@ -117,17 +117,17 @@ fn app_bindings() {
     assert!(parse_keys("f01").is_err());
 }
 #[test]
-fn desktop_state() {
-    use DesktopView::*;
-    let mut d=DesktopToggle::default();
-    assert!(d.should_toggle(Desktop,Unknown,at(0)));
-    d.record(Desktop,at(0));
-    assert!(!d.should_toggle(Desktop,Apps,at(200)));
-    assert!(d.should_toggle(Apps,Unknown,at(250)));
+fn desktop_toggle_direction_independent_burst(){
+    let mut g=Gestures::new(Config::default());let q=p(1,1079);
+    for (ms,up,expected) in [(0,false,Some(Action::ToggleDesktop)),(40,true,None),(300,false,None),(310,true,None),(660,true,Some(Action::ToggleDesktop)),(1010,true,Some(Action::ToggleDesktop)),(1360,false,Some(Action::ToggleDesktop))]{
+        assert_eq!(g.wheel(q,W,H,up,at(ms)),expected,"{ms} up={up}");
+    }
+}
+#[test]
+fn folder_desktop_detection(){
     assert!(folder_on_desktop("WorkerW",false,false));
     assert!(!folder_on_desktop("CabinetWClass",false,true));
 }
-
 #[test]
 fn partial_keyboard_input_releases_only_held_keys(){
     assert_eq!((0..=6).map(|n|unreleased_keys(3,n)).collect::<Vec<_>>(),vec![0,1,2,3,2,1,0]);

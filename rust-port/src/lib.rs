@@ -101,7 +101,7 @@ pub fn parse_keys(s: &str) -> Result<Vec<u16>, String> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Point { pub x: i32, pub y: i32 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action { DesktopLeft, DesktopRight, TaskLeft, TaskRight, ShowDesktop, RestoreDesktop, Search, PrivateSearch, Mute, AltTab, OpenCode, OpenTerminal, Screenshot, SelectTask }
+pub enum Action { DesktopLeft, DesktopRight, TaskLeft, TaskRight, ToggleDesktop, Search, PrivateSearch, Mute, AltTab, OpenCode, OpenTerminal, Screenshot, SelectTask }
 const ZONES: [&str; 8] = ["top_left", "top_right", "bottom_left", "bottom_right", "left_center", "right_center", "top_center", "bottom_center"];
 pub fn hotspot(p: Point, w: i32, h: i32) -> &'static str {
     if w <= 0 || h <= 0 || p.x < 0 || p.y < 0 || p.x >= w || p.y >= h { return ""; }
@@ -171,7 +171,7 @@ impl Gestures {
         let general = self.wheel.allow(Mute, now, interval, false);
         let (a, allowed) = match hotspot(p,w,h) {
             "bottom_right" => { let a = if up {PrivateSearch} else {Search}; (a,self.search.allow(a,now,600_000.0,false)) },
-            "bottom_left" => { let a = if up {RestoreDesktop} else {ShowDesktop}; (a,self.desktop.allow(a,now,350_000.0,true)) },
+            "bottom_left" => (ToggleDesktop,self.desktop.allow(ToggleDesktop,now,350_000.0,false)),
             "top_right" => { let a = if up {DesktopRight} else {DesktopLeft}; (a,self.switch.allow(a,now,interval,true)) },
             "right_center" => { let a = if up {OpenTerminal} else {OpenCode}; (a,self.folder.allow(a,now,350_000.0,true)) },
             "top_left" => (if up {TaskRight} else {TaskLeft},general),
@@ -227,15 +227,4 @@ impl Gestures {
 }
 pub fn folder_on_desktop(class: &str, is_shell: bool, pointer_is_desktop: bool) -> bool {
     is_shell || matches!(class,"Progman"|"WorkerW") || (!matches!(class,"CabinetWClass"|"ExploreWClass") && pointer_is_desktop)
-}
-#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
-pub enum DesktopView { #[default] Unknown, Apps, Desktop }
-#[derive(Default)]
-pub struct DesktopToggle { last: DesktopView, at: u64 }
-impl DesktopToggle {
-    pub fn should_toggle(&self,target:DesktopView,observed:DesktopView,now:u64)->bool {
-        let current=if self.last!=DesktopView::Unknown && (observed==DesktopView::Unknown || now.saturating_sub(self.at)<400_000) {self.last} else {observed};
-        if current==DesktopView::Unknown {target==DesktopView::Desktop} else {current!=target}
-    }
-    pub fn record(&mut self,target:DesktopView,now:u64) {self.last=target;self.at=now;}
 }

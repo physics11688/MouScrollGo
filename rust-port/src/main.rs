@@ -76,12 +76,6 @@ fn desktop_at(p:P)->bool{let h=unsafe{WindowFromPoint(p)};if h==0{return false} 
 fn switcher(h:H)->bool{h!=0 && unsafe{IsWindowVisible(h)!=0} && (matches!(text(h,true).as_str(),"TaskSwitcherWnd"|"MultitaskingViewFrame") || matches!(text(h,false).as_str(),"タスクの切り替え"|"Task Switching"|"Task Switcher"))}
 unsafe extern "system" fn find_switcher(h:H,l:L)->B{if switcher(h){*(l as *mut bool)=true;0}else{1}}
 fn task_switcher()->bool{let mut found=false;unsafe{EnumWindows(Some(find_switcher),&mut found as *mut bool as L)};found}
-unsafe extern "system" fn app_window(h:H,l:L)->B{
-if IsWindowVisible(h)==0 || IsIconic(h)!=0 || GetWindow(h,4)!=0 || GetWindowLongPtrW(h,-20)&(0x80|0x08000000|8)!=0 || shell(h) || switcher(h) || text(h,false).is_empty(){return 1}
-let mut cloaked=0u32;if DwmGetWindowAttribute(h,14,(&mut cloaked as *mut U).cast(),4)>=0 && cloaked!=0{return 1}
-*(l as *mut bool)=true;0
-}
-fn observe()->DesktopView{let h=unsafe{GetForegroundWindow()};if h!=0 && !shell(h) && !switcher(h) && unsafe{IsIconic(h)==0}{return DesktopView::Apps}let mut yes=false;let ok=unsafe{EnumWindows(Some(app_window),&mut yes as *mut bool as L)};if yes{DesktopView::Apps}else if ok!=0 && shell(h){DesktopView::Desktop}else{DesktopView::Unknown}}
 fn process(h:H)->String{unsafe{let mut pid=0;GetWindowThreadProcessId(h,&mut pid);if pid==0{return String::new()} let p=OpenProcess(0x1000,0,pid);if p==0{return String::new()}let mut b=[0u16;32768];let mut n=b.len() as U;let ok=QueryFullProcessImageNameW(p,0,b.as_mut_ptr(),&mut n);CloseHandle(p);if ok==0{return String::new()}let path=String::from_utf16_lossy(&b[..n as usize]);Path::new(&path).file_name().unwrap_or_default().to_string_lossy().to_lowercase()}}
 fn fullscreen(h:H)->bool{if h==0 || shell(h) || switcher(h) || text(h,true)=="Windows.Internal.Shell.TabProxyWindow"{return false}
 unsafe{let style=GetWindowLongPtrW(h,-16);if style&0x00c00000==0x00c00000 && style&0x01000000!=0{return false}
@@ -133,11 +127,11 @@ fn log(path:&Path,msg:&str){
 struct Job{kind:JobKind,h:H,on_desktop:bool,at:Instant,c:Arc<Config>,flick:Option<FlickInfo>,pending:Option<Pending>,generation:u64}
 struct Pending(Arc<AtomicBool>);
 impl Drop for Pending{fn drop(&mut self){self.0.store(false,Ordering::Release);}}
-fn worker(rx:Receiver<Job>,lock:Arc<Mutex<()>>,logpath:PathBuf,slow:bool,gate:Arc<Gate>){let start=Instant::now();let mut desktop=DesktopToggle::default();while let Ok(job)=rx.recv(){let _pending=job.pending.as_ref();if !gate.valid(job.generation)||job.at.elapsed()>Duration::from_millis(if slow{350}else{100}){continue}let result=(||->Result<(),String>{use Action::*;let a=match job.kind{JobKind::Keys(ref k)=>{if unsafe{GetForegroundWindow()}!=job.h{return Ok(())}return hotkey_target(k,&lock,Some(job.h))},JobKind::Default(a)=>a};match a{
-DesktopLeft|DesktopRight=>{hotkey(&[0x11,0x5b,if a==DesktopLeft{0x25}else{0x27}],&lock)?;desktop=DesktopToggle::default();if let Some(f)=job.flick{log(&logpath,&format!("flick {} x={} width={} distance={} elapsed_us={} speed={:.0} count={}",f.mode,f.x,f.width,f.distance,f.elapsed_us,f.speed,f.count));}Ok(())},
+fn worker(rx:Receiver<Job>,lock:Arc<Mutex<()>>,logpath:PathBuf,slow:bool,gate:Arc<Gate>){while let Ok(job)=rx.recv(){let _pending=job.pending.as_ref();if !gate.valid(job.generation)||job.at.elapsed()>Duration::from_millis(if slow{350}else{100}){continue}let result=(||->Result<(),String>{use Action::*;let a=match job.kind{JobKind::Keys(ref k)=>{if unsafe{GetForegroundWindow()}!=job.h{return Ok(())}return hotkey_target(k,&lock,Some(job.h))},JobKind::Default(a)=>a};match a{
+DesktopLeft|DesktopRight=>{hotkey(&[0x11,0x5b,if a==DesktopLeft{0x25}else{0x27}],&lock)?;if let Some(f)=job.flick{log(&logpath,&format!("flick {} x={} width={} distance={} elapsed_us={} speed={:.0} count={}",f.mode,f.x,f.width,f.distance,f.elapsed_us,f.speed,f.count));}Ok(())},
 TaskLeft|TaskRight=>if task_switcher(){hotkey(&[if a==TaskLeft{0x25}else{0x27}],&lock)}else{hotkey(&[0x11,0x12,9],&lock)},
 SelectTask=>if task_switcher(){hotkey(&[13],&lock)}else{Ok(())},
-ShowDesktop|RestoreDesktop=>{let target=if a==ShowDesktop{DesktopView::Desktop}else{DesktopView::Apps};let now=start.elapsed().as_micros()as u64;if desktop.should_toggle(target,observe(),now){hotkey(&[0x5b,68],&lock)?;desktop.record(target,now)}Ok(())},
+ToggleDesktop=>hotkey(&[0x5b,68],&lock),
 Mute=>hotkey(&[0xad],&lock),AltTab=>hotkey(&[0x12,9],&lock),Screenshot=>hotkey(&[0x5b,0x10,83],&lock),
 Search|PrivateSearch=>{let s=copy_selection(job.h,&lock)?;if !gate.valid(job.generation){return Ok(())}let p=executable(&job.c.edge_path,&[("ProgramFiles(x86)","Microsoft/Edge/Application/msedge.exe"),("ProgramFiles","Microsoft/Edge/Application/msedge.exe"),("LOCALAPPDATA","Microsoft/Edge/Application/msedge.exe")],"msedge.exe")?;let mut cmd=Command::new(p);if a==PrivateSearch{cmd.arg("--inprivate");}cmd.arg(format!("https://www.google.co.jp/search?q={}",encode(&s))).spawn().map_err(|e|e.to_string())?;Ok(())},
 OpenCode|OpenTerminal=>{let p=folder(job.h,job.on_desktop,&lock)?;if !gate.valid(job.generation){return Ok(())}if a==OpenCode{let exe=executable(&job.c.code_path,&[("LOCALAPPDATA","Programs/Microsoft VS Code/Code.exe"),("ProgramFiles","Microsoft VS Code/Code.exe"),("ProgramFiles(x86)","Microsoft VS Code/Code.exe")],"Code.exe")?;Command::new(exe).arg(p).spawn().map_err(|e|e.to_string())?;}else{let wt=executable("",&[],"wt.exe")?;let pwsh=executable("",&[],"pwsh.exe")?;Command::new(wt).arg("-d").arg(p).arg(pwsh).spawn().map_err(|e|e.to_string())?;}Ok(())}

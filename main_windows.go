@@ -524,48 +524,7 @@ var appEnumCallback = syscall.NewCallback(func(h, l uintptr) uintptr {
 	return 0
 })
 
-func observeDesktop() desktopView {
-	h := active()
-	sh, _, _ := getShellWindow.Call()
-	c := ""
-	if h != 0 {
-		c = class(h)
-	}
-	if h != 0 && h != sh && c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd" && c != "Shell_SecondaryTrayWnd" && !isSwitcher(h) {
-		iconic, _, _ := isIconic.Call(h)
-		if iconic == 0 {
-			return viewApps
-		}
-	}
-	visibleApplication = false
-	ok, _, _ := enumWindows.Call(appEnumCallback, 0)
-	if visibleApplication {
-		return viewApps
-	}
-	if ok != 0 && (h == sh || c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") {
-		return viewDesktop
-	}
-	return viewUnknown
-}
-func setDesktop(d *desktopToggle, a action) error {
-	target := viewDesktop
-	if a == restoreDesktop {
-		target = viewApps
-	}
-	now := time.Now()
-	observed := observeDesktop()
-	if !d.shouldToggle(target, observed, now) {
-		log.Printf("desktop: target=%d observed=%d last=%d; skipped", target, observed, d.last)
-		return nil
-	}
-	if e := hotkey(vkWin, 'D'); e != nil {
-		return e
-	}
-	d.record(target, now)
-	log.Printf("desktop: target=%d observed=%d Win+D sent", target, observed)
-	return nil
-}
-func perform(a action, c Config, hwnd uintptr, desktop *desktopToggle, onDesktop bool) error {
+func perform(a action, c Config, hwnd uintptr, onDesktop bool) error {
 	if (a == search || a == privateSearch || ((a == openCode || a == openTerminal) && !onDesktop)) && (hwnd == 0 || active() != hwnd) {
 		return errors.New("foreground window changed; action canceled")
 	}
@@ -578,7 +537,6 @@ func perform(a action, c Config, hwnd uintptr, desktop *desktopToggle, onDesktop
 		if err := hotkey(vkCtrl, vkWin, key); err != nil {
 			return err
 		}
-		*desktop = desktopToggle{}
 		return nil
 	case taskLeft, taskRight:
 		if taskSwitcher() {
@@ -592,8 +550,9 @@ func perform(a action, c Config, hwnd uintptr, desktop *desktopToggle, onDesktop
 		if taskSwitcher() {
 			return hotkey(vkEnter)
 		}
-	case showDesktop, restoreDesktop:
-		return setDesktop(desktop, a)
+	case toggleDesktop:
+		// Windows owns the actual show/restore state, including external Win+D.
+		return hotkey(vkWin, 'D')
 	case search:
 		return google(c, false, hwnd)
 	case privateSearch:
@@ -672,7 +631,6 @@ func run(c Config, path string) error {
 		defer workers.Done()
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		desktop := desktopToggle{}
 		for r := range fastQueue {
 			if time.Since(r.at) > 100*time.Millisecond || r.cfg != current.Load() || paused.Load() || blockedNow(*r.cfg, env.Load()) {
 				continue
@@ -683,7 +641,7 @@ func run(c Config, path string) error {
 					err = hotkey(r.keys...)
 				}
 			} else {
-				err = perform(r.a, *r.cfg, r.hwnd, &desktop, r.onDesktop)
+				err = perform(r.a, *r.cfg, r.hwnd, r.onDesktop)
 			}
 			if r.a == desktopLeft || r.a == desktopRight {
 				direction := "left"
@@ -708,7 +666,7 @@ func run(c Config, path string) error {
 		defer runtime.UnlockOSThread()
 		for r := range queue {
 			if time.Since(r.at) <= 250*time.Millisecond && r.cfg == current.Load() && !paused.Load() && !blockedNow(*r.cfg, env.Load()) {
-				if err := perform(r.a, *r.cfg, r.hwnd, nil, r.onDesktop); err != nil {
+				if err := perform(r.a, *r.cfg, r.hwnd, r.onDesktop); err != nil {
 					log.Printf("action %d (desktop=%t): %v", r.a, r.onDesktop, err)
 				}
 			}

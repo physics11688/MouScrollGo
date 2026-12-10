@@ -18,7 +18,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 |---|---|---|
 | タスク切替 | スクリーンショット | 仮想デスクトップ切替 |
 | Alt+Tab | 通常操作 | 上: Terminal / 下: VS Code |
-| 上: 復元 / 下: デスクトップ表示 | 下: ミュート | 上: InPrivate / 下: Google検索 |
+| 上下とも表示・復元切替 (Win+D) | 下: ミュート | 上: InPrivate / 下: Google検索 |
 
 ![Python版の操作デモ](https://raw.githubusercontent.com/physics11688/MouScroll/main/pic/demo.gif)
 
@@ -56,3 +56,5 @@ Windows APIのインポートはraw-dylibに変更しました。WinLibsのラ�
 
 - 配布用スクリプトで既存の dist/config.json を保持し、二重起動はダイアログを出さず終了コード2で終了します。
 - ログは約512KiBで1世代ローテーションします。
+
+左下は上下どちらのホイール操作でも Win+D を一度送信します。最後の左下スクロールから350ms空くまで方向にかかわらず連続発動を抑えます。

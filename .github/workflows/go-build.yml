@@ -1,0 +1,31 @@
+name: Build MouScroll Go
+on:
+  push:
+    branches: [main, rust-port]
+    paths: ['*.go', 'go.mod', 'icon_windows_amd64.syso', '*.ps1', '*.cmd', 'README.md', '.github/workflows/go-build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test
+        run: go test ./...
+      - name: Build Windows executable
+        run: go build -trimpath -ldflags '-s -w -H=windowsgui' -o MouScroll.exe .
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist-go -Force | Out-Null
+          Copy-Item MouScroll.exe,MouScroll.ico,config.json,README.md,install.ps1,uninstall.ps1,uninstall.cmd,task-common.ps1 dist-go
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MouScrollGo-windows-x64
+          path: dist-go/
+          if-no-files-found: error
