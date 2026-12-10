@@ -21,7 +21,12 @@ Go版の操作感とJSON互換性を維持しながら、軽量なWindows x64ネ
 ※ 設定画面の外観はRust版と異なります。
 
 ## ダウンロードと起動
-[Actions](https://github.com/physics11688/MouScrollGo/actions/workflows/rust-preview.yml) の成功した rust-port ビルドから **MouScrollRust-preview-windows-x64** を取得し、展開します。
+**[MouScroll Rust v0.2.1 をダウンロード（Windows 64bit・ZIP）](https://github.com/physics11688/MouScrollGo/releases/download/rust-v0.2.1/MouScrollRust-v0.2.1-windows-x64.zip)**
+
+1. ZIPをダウンロードして、すべて展開します。
+2. `MouScrollRust.exe` をダブルクリックして起動します。
+
+GitHubへのログインは不要です。今回は試験版（プレリリース）です。[リリース詳細](https://github.com/physics11688/MouScrollGo/releases/tag/rust-v0.2.1)も参照してください。
 Go版と同時に動かさないでください（共通Mutex）。単発試用はGo版を終了して MouScrollRust.exe を起動します。Python版も停止してください。
 
 ## 自動起動インストール

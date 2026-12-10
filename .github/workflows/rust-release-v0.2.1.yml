@@ -1,0 +1,63 @@
+name: Publish MouScroll Rust v0.2.1
+on:
+  push:
+    branches: [rust-port]
+    paths: ['.github/workflows/rust-release-v0.2.1.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: mouscroll-rust-v0.2.1-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Package verified build
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = '48565390459'
+          $expected = '22135c124847b880b4eaf15d2a58257b2c468070'
+          $info = gh run view $run --json headSha,headBranch,conclusion | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $info.headSha -ne $expected -or $info.headBranch -ne 'rust-port' -or $info.conclusion -ne 'success') { throw 'Build verification failed' }
+          gh run download $run --name MouScrollRust-preview-windows-x64 --dir package
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
+          $required = @('MouScrollRust.exe','config.json','install.ps1','uninstall.ps1','uninstall.cmd','task-common.ps1','MouScroll.ico','README.md')
+          foreach ($f in $required) {
+            if (-not (Test-Path (Join-Path package $f) -PathType Leaf)) { throw "Missing $f" }
+          }
+          if ((Get-Item package/MouScrollRust.exe).VersionInfo.ProductVersion -ne '0.2.1') { throw 'Wrong executable version' }
+          Compress-Archive -Path package/* -DestinationPath MouScrollRust-v0.2.1-windows-x64.zip
+          $hash = (Get-FileHash MouScrollRust-v0.2.1-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  MouScrollRust-v0.2.1-windows-x64.zip" | Set-Content SHA256SUMS.txt -Encoding ascii
+      - name: Create release without replacing Go releases
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'rust-v0.2.1'
+          $expected = '22135c124847b880b4eaf15d2a58257b2c468070'
+          $notes = @'
+          ## Windows x64 / 試験版
+
+          **MouScrollRust-v0.2.1-windows-x64.zip** をダウンロードして展開し、MouScrollRust.exe を起動してください。
+          自動起動を設定する場合は展開したフォルダで install.ps1 を実行してください。
+
+          - 日本語設定GUI、低メモリ、ネイティブWin32。
+          - 左下のホイールは上下どちらでもデスクトップ表示を切り替えます。
+          - Explorer再起動・スリープ復帰時の復旧処理、設定保持、二重起動防止。
+          - MSVC / GNU.LLVM のビルド・回帰テスト成功。実機での全機能の確認は未完了です。
+          - 未署名の試験版です。Go版のリリースとは別に配布します。
+
+          Build: https://github.com/physics11688/MouScrollGo/actions/runs/48565390459
+          '@
+          gh release create $tag MouScrollRust-v0.2.1-windows-x64.zip SHA256SUMS.txt --target $expected --title 'MouScroll Rust v0.2.1' --notes $notes --prerelease --latest=false --draft
+          if ($LASTEXITCODE -ne 0) { throw 'Release creation failed; existing releases were not overwritten' }
+          gh release edit $tag --draft=false --prerelease --latest=false
+          if ($LASTEXITCODE -ne 0) { throw 'Release remains a draft; publication failed' }
+          gh release view $tag --json url,isDraft,isPrerelease,assets
+          if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
